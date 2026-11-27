@@ -6,13 +6,14 @@ workflows:
     environment:
       java: 21
     scripts:
-      - name: Configure Android SDK licenses, keystore & env
+      - name: Configure Android SDK (36.1), licenses, keystore & env
         script: |
           set +o pipefail
           ANDROID_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/sdk}}"
           SDKMANAGER=$(find "$ANDROID_ROOT" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" "platform-tools" "platforms;android-36.1" "platforms;android-36" "build-tools;36.0.0" || true
           fi
           if [ -f "debug.keystore.base64" ] && [ ! -f "debug.keystore" ]; then
             base64 -d debug.keystore.base64 > debug.keystore
@@ -31,6 +32,8 @@ workflows:
         script: |
           curl -sSL https://services.gradle.org/distributions/gradle-9.3.1-bin.zip -o /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /tmp
-          /tmp/gradle-9.3.1/bin/gradle :app:assembleDebug --no-daemon --stacktrace
+          /tmp/gradle-9.3.1/bin/gradle :app:assembleDebug \
+            --no-daemon --no-parallel --no-configuration-cache --max-workers=2 --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
     artifacts:
       - app/build/outputs/apk/debug/*.apk

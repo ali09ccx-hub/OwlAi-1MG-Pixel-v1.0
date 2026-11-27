@@ -22,7 +22,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Configure pre-installed Android SDK & licenses
+      - name: Configure Android SDK (36.1) & licenses
         run: |
           set +o pipefail
           ANDROID_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -36,7 +36,7 @@ jobs:
           SDKMANAGER=$(find "$ANDROID_ROOT" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
+            "$SDKMANAGER" "platform-tools" "platforms;android-36.1" "platforms;android-36" "build-tools;36.0.0" || true
           fi
 
       - name: Prepare debug keystore
@@ -64,7 +64,20 @@ jobs:
           gradle-version: '9.3.1'
 
       - name: Assemble Debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          if ! gradle :app:assembleDebug \
+            --no-daemon \
+            --no-parallel \
+            --no-configuration-cache \
+            --max-workers=2 \
+            --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" \
+            2>&1 | tee /tmp/gradle-build.log; then
+            echo "=== FAILURE SUMMARY ==="
+            grep -A 30 "What went wrong:" /tmp/gradle-build.log || tail -n 60 /tmp/gradle-build.log
+            exit 1
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
