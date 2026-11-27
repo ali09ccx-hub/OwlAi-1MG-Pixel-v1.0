@@ -28,6 +28,7 @@ import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.StudioScreen
 import com.example.ui.theme.OwlAiTheme
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
@@ -62,9 +63,13 @@ fun AppNavigation() {
     }
     val layoutDirection = if (strings.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val firebaseReady = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
+    var currentUser by remember {
+        mutableStateOf(if (firebaseReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null)
+    }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(firebaseReady) {
+        if (!firebaseReady) return@DisposableEffect onDispose {}
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
         }
@@ -72,8 +77,8 @@ fun AppNavigation() {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    LaunchedEffect(Unit) {
-        if (currentUser == null) {
+    LaunchedEffect(firebaseReady) {
+        if (firebaseReady && currentUser == null) {
             val cm = CredentialManager.create(context)
             attemptAutoSignIn(
                 context = context,
