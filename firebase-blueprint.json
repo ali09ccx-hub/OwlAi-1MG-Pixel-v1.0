@@ -1,0 +1,131 @@
+{
+  "entities": {
+    "StudioSession": {
+      "title": "StudioSession",
+      "description": "A synchronized OwlAi 1MG Pixel workspace session containing chat metadata and active model selection.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the session owner."
+        },
+        "title": {
+          "type": "string",
+          "description": "Session display title."
+        },
+        "selectedModel": {
+          "type": "string",
+          "description": "Active Gemini model ID for this session."
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "description": "Short preview of the most recent message."
+        },
+        "messageCount": {
+          "type": "integer",
+          "description": "Total number of messages in the session."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned last update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "selectedModel",
+        "lastMessagePreview",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudioMessage": {
+      "title": "StudioMessage",
+      "description": "A single message turn inside an OwlAi 1MG Pixel session, including optional agent plan and HTML artifact.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the message owner."
+        },
+        "sessionId": {
+          "type": "string",
+          "description": "Parent session document ID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "model"],
+          "description": "Author role of the message."
+        },
+        "content": {
+          "type": "string",
+          "description": "Message prose content."
+        },
+        "thinkingPlan": {
+          "type": "string",
+          "description": "Collapsible Agent Thinking, Research & Architecture Plan."
+        },
+        "htmlArtifact": {
+          "type": "string",
+          "description": "Generated self-contained HTML/CSS/JS or 3D game code."
+        },
+        "groundingSources": {
+          "type": "array",
+          "description": "Grounded Search or Maps attribution URLs/titles."
+        },
+        "modelUsed": {
+          "type": "string",
+          "description": "Gemini model identifier used to produce the response."
+        },
+        "attachmentSummary": {
+          "type": "string",
+          "description": "Summary of attached assets or multimodal inputs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "sessionId",
+        "role",
+        "content",
+        "thinkingPlan",
+        "htmlArtifact",
+        "groundingSources",
+        "modelUsed",
+        "attachmentSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": {
+        "$ref": "#/entities/StudioSession"
+      },
+      "description": "User-owned OwlAi 1MG Pixel chat and coding studio sessions."
+    },
+    "/users/{userId}/sessions/{sessionId}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/StudioMessage"
+      },
+      "description": "Messages, agent plans, and generated HTML artifacts belonging to a user session."
+    }
+  }
+}

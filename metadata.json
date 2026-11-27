@@ -1,0 +1,6 @@
+{
+  "name": "OwlAi 1MG Pixel",
+  "description": "Multimodal AI coding agent, 3D game builder, and Asset Studio powered by Gemini & Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

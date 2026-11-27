@@ -1,0 +1,140 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSession(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 120 &&
+             data.selectedModel is string &&
+             data.selectedModel.size() >= 1 &&
+             data.selectedModel.size() <= 80 &&
+             data.lastMessagePreview is string &&
+             data.lastMessagePreview.size() <= 500 &&
+             data.messageCount is int &&
+             data.messageCount >= 0 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidMessage(data, userId, sessionId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.sessionId is string &&
+             data.sessionId == sessionId &&
+             data.role in ['user', 'model'] &&
+             data.content is string &&
+             data.content.size() <= 100000 &&
+             data.thinkingPlan is string &&
+             data.thinkingPlan.size() <= 50000 &&
+             data.htmlArtifact is string &&
+             data.htmlArtifact.size() <= 250000 &&
+             data.groundingSources is list &&
+             data.groundingSources.size() <= 20 &&
+             (data.groundingSources.size() == 0 || data.groundingSources[0] is string) &&
+             data.modelUsed is string &&
+             data.modelUsed.size() <= 80 &&
+             data.attachmentSummary is string &&
+             data.attachmentSummary.size() <= 500 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/sessions/{sessionId} {
+      allow get: if isOwner(userId) && isValidId(sessionId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(sessionId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'selectedModel', 'lastMessagePreview',
+                         'messageCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'selectedModel', 'lastMessagePreview',
+                         'messageCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidSession(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(sessionId) &&
+                       isValidSession(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'selectedModel', 'lastMessagePreview',
+                         'messageCount', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(sessionId);
+
+      match /messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(sessionId) && isValidId(messageId);
+        allow list: if isOwner(userId) && isValidId(sessionId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'sessionId', 'role', 'content', 'thinkingPlan',
+                           'htmlArtifact', 'groundingSources', 'modelUsed',
+                           'attachmentSummary', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'sessionId', 'role', 'content', 'thinkingPlan',
+                           'htmlArtifact', 'groundingSources', 'modelUsed',
+                           'attachmentSummary', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMessage(incoming(), userId, sessionId) &&
+                         (
+                           exists(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)) ||
+                           existsAfter(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId))
+                         );
+
+        allow update: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         isValidId(messageId) &&
+                         isValidMessage(incoming(), userId, sessionId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().sessionId == existing().sessionId &&
+                         incoming().role == existing().role &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'content', 'thinkingPlan', 'htmlArtifact',
+                           'groundingSources', 'modelUsed', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(sessionId) && isValidId(messageId);
+      }
+    }
+  }
+}

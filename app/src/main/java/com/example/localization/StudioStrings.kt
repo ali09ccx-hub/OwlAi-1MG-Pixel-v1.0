@@ -1,0 +1,392 @@
+package com.example.localization
+
+import java.util.Locale
+
+data class StudioLanguageOption(
+    val code: String,
+    val displayName: String,
+    val isRtl: Boolean = false
+)
+
+val SupportedLanguages = listOf(
+    StudioLanguageOption("auto", "Auto (Device)", false),
+    StudioLanguageOption("ar", "العربية (Arabic)", true),
+    StudioLanguageOption("en", "English", false),
+    StudioLanguageOption("fr", "Français", false),
+    StudioLanguageOption("es", "Español", false),
+    StudioLanguageOption("de", "Deutsch", false),
+    StudioLanguageOption("tr", "Türkçe", false),
+    StudioLanguageOption("ru", "Русский", false),
+    StudioLanguageOption("ja", "日本語", false),
+    StudioLanguageOption("ko", "한국어", false),
+    StudioLanguageOption("zh", "中文", false)
+)
+
+data class StudioStrings(
+    val langCode: String,
+    val isRtl: Boolean,
+    val appTitle: String,
+    val tagline: String,
+    val signInTitle: String,
+    val signInSubtitle: String,
+    val signInWithGoogle: String,
+    val signOut: String,
+    val newSession: String,
+    val sessionsTitle: String,
+    val noSessionsYet: String,
+    val askAnythingPlaceholder: String,
+    val send: String,
+    val stop: String,
+    val assetStudio: String,
+    val multimodalLab: String,
+    val settings: String,
+    val modelLabel: String,
+    val languageLabel: String,
+    val highThinkingLabel: String,
+    val highThinkingDesc: String,
+    val searchGroundingLabel: String,
+    val mapsGroundingLabel: String,
+    val agentPlanTitle: String,
+    val copyCode: String,
+    val copiedNotice: String,
+    val exportHtml: String,
+    val runLivePreview: String,
+    val autoFixError: String,
+    val sandboxTitle: String,
+    val runtimeErrorDetected: String,
+    val tab3dModels: String,
+    val tabAudio: String,
+    val tabImages: String,
+    val upload3dModel: String,
+    val uploadAudio: String,
+    val uploadImage: String,
+    val wireframeToggle: String,
+    val resetCamera: String,
+    val noAssetsHint: String,
+    val attachAssets: String,
+    val voiceTranscribe: String,
+    val liveVoiceTitle: String,
+    val startLiveVoice: String,
+    val stopLiveVoice: String,
+    val speakResponse: String,
+    val imageStudioTitle: String,
+    val videoAnimTitle: String,
+    val musicStudioTitle: String,
+    val visionAnalyzerTitle: String,
+    val generateAction: String,
+    val editImageAction: String,
+    val analyzeAction: String,
+    val sendToAssets: String,
+    val resolutionLabel: String,
+    val aspectRatioLabel: String,
+    val musicDurationShort: String,
+    val musicDurationFull: String,
+    val switchedModelNotice: String,
+    val welcomeHeadline: String,
+    val welcomeSubhead: String,
+    val starterPromptPsx: String,
+    val starterPromptSpace: String,
+    val starterPromptScience: String,
+    val groundedSourcesTitle: String,
+    val recordingActive: String,
+    val micPermissionNeeded: String,
+    val deleteSession: String,
+    val close: String,
+    val savedHtmlNotice: String,
+    val saveFailedNotice: String,
+    val retryAction: String
+) {
+    companion object {
+        fun resolve(selectedCode: String): StudioStrings {
+            val effectiveCode = if (selectedCode == "auto") {
+                Locale.getDefault().language.lowercase()
+            } else {
+                selectedCode.lowercase()
+            }
+            return when {
+                effectiveCode.startsWith("ar") -> arabic()
+                effectiveCode.startsWith("fr") -> french()
+                effectiveCode.startsWith("es") -> spanish()
+                effectiveCode.startsWith("de") -> german()
+                effectiveCode.startsWith("tr") -> turkish()
+                effectiveCode.startsWith("ru") -> russian()
+                effectiveCode.startsWith("ja") -> japanese()
+                effectiveCode.startsWith("ko") -> korean()
+                effectiveCode.startsWith("zh") -> chinese()
+                else -> english(effectiveCode.ifBlank { "en" })
+            }
+        }
+
+        private fun english(code: String) = StudioStrings(
+            langCode = code,
+            isRtl = false,
+            appTitle = "OwlAi 1MG Pixel",
+            tagline = "Your Smart Companion for Ideas, Code & Creation",
+            signInTitle = "Welcome to OwlAi 1MG Pixel",
+            signInSubtitle = "Sign in with Google to sync your conversations, code projects, and creative assets across your devices.",
+            signInWithGoogle = "Sign in with Google",
+            signOut = "Sign out",
+            newSession = "New Chat",
+            sessionsTitle = "Studio Sessions",
+            noSessionsYet = "Start a conversation or choose a prompt below.",
+            askAnythingPlaceholder = "What's on your mind? Ask anything...",
+            send = "Send",
+            stop = "Stop",
+            assetStudio = "Asset Studio",
+            multimodalLab = "AI Media Lab",
+            settings = "Settings",
+            modelLabel = "Gemini Model",
+            languageLabel = "Interface & AI Language",
+            highThinkingLabel = "High Thinking Mode (Gemini 4 Argon)",
+            highThinkingDesc = "Deep architectural reasoning for complex systems",
+            searchGroundingLabel = "Google Search Grounding",
+            mapsGroundingLabel = "Google Maps Grounding",
+            agentPlanTitle = "Agent Thinking, Research & Architecture Plan",
+            copyCode = "Copy",
+            copiedNotice = "HTML copied to clipboard",
+            exportHtml = "Download .html",
+            runLivePreview = "Open Live Preview",
+            autoFixError = "Auto-Fix Error",
+            sandboxTitle = "Live Preview",
+            runtimeErrorDetected = "Runtime Error Captured",
+            tab3dModels = "3D Models",
+            tabAudio = "Audio",
+            tabImages = "Images",
+            upload3dModel = "Upload .GLB / .GLTF / .FBX",
+            uploadAudio = "Upload .MP3 / .WAV / .OGG",
+            uploadImage = "Pick Image / Texture",
+            wireframeToggle = "Wireframe",
+            resetCamera = "Reset View",
+            noAssetsHint = "No assets loaded yet. Upload 3D models, audio, or textures to use them in your projects.",
+            attachAssets = "Assets",
+            voiceTranscribe = "Transcribe Mic",
+            liveVoiceTitle = "Gemini Live Voice",
+            startLiveVoice = "Start Live Voice",
+            stopLiveVoice = "End Call",
+            speakResponse = "Read Aloud (TTS)",
+            imageStudioTitle = "Image Create & Edit",
+            videoAnimTitle = "Animate Image to Video",
+            musicStudioTitle = "Lyria Music Composer",
+            visionAnalyzerTitle = "Vision & Video Analyzer",
+            generateAction = "Generate",
+            editImageAction = "Edit Selected Photo",
+            analyzeAction = "Analyze Media",
+            sendToAssets = "Use in Asset Studio",
+            resolutionLabel = "Resolution",
+            aspectRatioLabel = "Aspect Ratio",
+            musicDurationShort = "30s Clip (Lyria Clip)",
+            musicDurationFull = "Full Track (Lyria Pro)",
+            switchedModelNotice = "Model limit reached — seamlessly switched to %s with full chat preserved",
+            welcomeHeadline = "Where should we start?",
+            welcomeSubhead = "What's on your mind today? Ask a question, brainstorm an idea, write code, or ask me to build an interactive app or game.",
+            starterPromptPsx = "What are you thinking about? Let's brainstorm a fresh idea",
+            starterPromptSpace = "Explain a complex topic to me in a simple, clear way",
+            starterPromptScience = "Help me write clean code or build something interactive",
+            groundedSourcesTitle = "Grounded Sources",
+            recordingActive = "Recording microphone... Tap to transcribe",
+            micPermissionNeeded = "Microphone permission is required for voice features.",
+            deleteSession = "Delete",
+            close = "Close",
+            savedHtmlNotice = "Saved HTML file — ready to open in any browser!",
+            saveFailedNotice = "Could not save file",
+            retryAction = "Retry"
+        )
+
+        private fun arabic() = StudioStrings(
+            langCode = "ar",
+            isRtl = true,
+            appTitle = "OwlAi 1MG Pixel",
+            tagline = "رفيقك الذكي للأفكار، البرمجة، والإبداع",
+            signInTitle = "مرحباً بك في OwlAi 1MG Pixel",
+            signInSubtitle = "سجّل الدخول بحساب Google لمزامنة محادثاتك ومشاريعك البرمجية وأصولك عبر أجهزتك.",
+            signInWithGoogle = "تسجيل الدخول عبر Google",
+            signOut = "تسجيل الخروج",
+            newSession = "محادثة جديدة",
+            sessionsTitle = "المحادثات",
+            noSessionsYet = "ابدأ محادثة أو اكتب ما يدور في ذهنك أدناه.",
+            askAnythingPlaceholder = "عمّ تفكر؟ اكتب سؤالك أو فكرتك هنا...",
+            send = "إرسال",
+            stop = "إيقاف",
+            assetStudio = "استوديو الأصول",
+            multimodalLab = "مختبر الوسائط الذكي",
+            settings = "الإعدادات",
+            modelLabel = "نموذج Gemini",
+            languageLabel = "لغة الواجهة والذكاء الاصطناعي",
+            highThinkingLabel = "وضع التفكير العميق (Gemini 4 Argon)",
+            highThinkingDesc = "تحليل معماري عميق للمشاريع المعقدة",
+            searchGroundingLabel = "البحث المباشر عبر Google Search",
+            mapsGroundingLabel = "بيانات الخرائط عبر Google Maps",
+            agentPlanTitle = "تفكير الوكيل، البحث والخطة المعمارية",
+            copyCode = "نسخ",
+            copiedNotice = "تم نسخ كود HTML إلى الحافظة",
+            exportHtml = "تحميل .html",
+            runLivePreview = "فتح المعاينة الحية",
+            autoFixError = "إصلاح الخطأ تلقائياً",
+            sandboxTitle = "المعاينة الحية",
+            runtimeErrorDetected = "تم رصد خطأ أثناء التشغيل",
+            tab3dModels = "نماذج 3D",
+            tabAudio = "الصوتيات",
+            tabImages = "الصور",
+            upload3dModel = "رفع نموذج .GLB / .GLTF / .FBX",
+            uploadAudio = "رفع ملف .MP3 / .WAV / .OGG",
+            uploadImage = "اختيار صورة أو خامة",
+            wireframeToggle = "الإطار الشبكي",
+            resetCamera = "إعادة الضبط",
+            noAssetsHint = "لا توجد أصول محمّلة بعد. ارفع نماذج 3D أو صوتيات أو صوراً لاستخدامها في مشاريعك.",
+            attachAssets = "الأصول",
+            voiceTranscribe = "تحويل الصوت لنص",
+            liveVoiceTitle = "محادثة صوتية مباشرة",
+            startLiveVoice = "بدء المحادثة الصوتية",
+            stopLiveVoice = "إنهاء المكالمة",
+            speakResponse = "قراءة صوتية (TTS)",
+            imageStudioTitle = "إنشاء وتعديل الصور",
+            videoAnimTitle = "تحريك الصورة إلى فيديو",
+            musicStudioTitle = "مؤلف الموسيقى Lyria",
+            visionAnalyzerTitle = "محلل الصور والفيديو",
+            generateAction = "إنشاء",
+            editImageAction = "تعديل الصورة المختارة",
+            analyzeAction = "تحليل الوسائط",
+            sendToAssets = "إرسال إلى استوديو الأصول",
+            resolutionLabel = "الدقة",
+            aspectRatioLabel = "نسبة العرض",
+            musicDurationShort = "مقطع 30 ثانية (Lyria Clip)",
+            musicDurationFull = "مقطع كامل (Lyria Pro)",
+            switchedModelNotice = "تم الوصول لحد النموذج — تم التبديل تلقائياً إلى %s مع الحفاظ على المحادثة",
+            welcomeHeadline = "بمَ نبدأ اليوم؟",
+            welcomeSubhead = "عمّ تفكر؟ اسأل عن أي شيء، رتّب أفكارك، اكتب كوداً برمجياً، أو اطلب بناء لعبة أو تطبيق تفاعلي عندما تريد.",
+            starterPromptPsx = "عمّ تفكر اليوم؟ لنناقش فكرة جديدة معاً",
+            starterPromptSpace = "اشرح لي موضوعاً معقداً بأسلوب بسيط وواضح",
+            starterPromptScience = "ساعدني في كتابة كود نظيف أو حل مشكلة برمجية",
+            groundedSourcesTitle = "المصادر الموثقة",
+            recordingActive = "جاري تسجيل الميكروفون... اضغط للتحويل",
+            micPermissionNeeded = "مطلوب إذن الميكروفون لاستخدام الميزات الصوتية.",
+            deleteSession = "حذف",
+            close = "إغلاق",
+            savedHtmlNotice = "تم حفظ ملف HTML بنجاح — يمكنك فتحه الآن وتشغيله في المتصفح!",
+            saveFailedNotice = "تعذّر حفظ الملف",
+            retryAction = "إعادة المحاولة"
+        )
+
+        private fun french() = english("fr").copy(
+            tagline = "Agent de code autonome & Studio de jeux 3D",
+            signInWithGoogle = "Se connecter avec Google",
+            signOut = "Déconnexion",
+            newSession = "Nouveau chat",
+            sessionsTitle = "Sessions du studio",
+            askAnythingPlaceholder = "Posez une question ou créez un jeu 3D...",
+            assetStudio = "Studio d'assets",
+            multimodalLab = "Labo Média IA",
+            settings = "Paramètres",
+            runLivePreview = "Aperçu en direct",
+            autoFixError = "Corriger l'erreur",
+            switchedModelNotice = "Limite atteinte — bascule fluide vers %s avec historique conservé",
+            close = "Fermer"
+        )
+
+        private fun spanish() = english("es").copy(
+            tagline = "Agente de código autónomo y Estudio 3D",
+            signInWithGoogle = "Iniciar sesión con Google",
+            signOut = "Cerrar sesión",
+            newSession = "Nuevo chat",
+            sessionsTitle = "Sesiones del estudio",
+            askAnythingPlaceholder = "Haz una pregunta o crea un juego 3D...",
+            assetStudio = "Estudio de assets",
+            multimodalLab = "Lab IA Multimedia",
+            settings = "Ajustes",
+            runLivePreview = "Vista previa en vivo",
+            autoFixError = "Auto-reparar error",
+            switchedModelNotice = "Límite alcanzado — cambio automático a %s preservando el chat",
+            close = "Cerrar"
+        )
+
+        private fun german() = english("de").copy(
+            tagline = "Autonomer Coding-Agent & 3D-Spielestudio",
+            signInWithGoogle = "Mit Google anmelden",
+            signOut = "Abmelden",
+            newSession = "Neuer Chat",
+            sessionsTitle = "Studio-Sitzungen",
+            askAnythingPlaceholder = "Stelle eine Frage oder baue ein 3D-Spiel...",
+            assetStudio = "Asset-Studio",
+            multimodalLab = "KI-Medienlabor",
+            settings = "Einstellungen",
+            runLivePreview = "Live-Vorschau",
+            autoFixError = "Fehler automatisch beheben",
+            close = "Schließen"
+        )
+
+        private fun turkish() = english("tr").copy(
+            tagline = "Otonom Kodlama Ajanı ve 3D Oyun Stüdyosu",
+            signInWithGoogle = "Google ile oturum aç",
+            signOut = "Çıkış yap",
+            newSession = "Yeni Sohbet",
+            sessionsTitle = "Stüdyo Oturumları",
+            askAnythingPlaceholder = "Soru sorun veya 3D PSX oyunu yapın...",
+            assetStudio = "Varlık Stüdyosu",
+            multimodalLab = "YZ Medya Lab",
+            settings = "Ayarlar",
+            runLivePreview = "Canlı Önizleme",
+            autoFixError = "Hatayı Otomatik Düzelt",
+            close = "Kapat"
+        )
+
+        private fun russian() = english("ru").copy(
+            tagline = "Автономный ИИ-кодер и 3D-студия игр",
+            signInWithGoogle = "Войти через Google",
+            signOut = "Выйти",
+            newSession = "Новый чат",
+            sessionsTitle = "Сессии студии",
+            askAnythingPlaceholder = "Задайте вопрос или создайте 3D-игру...",
+            assetStudio = "Студия ассетов",
+            multimodalLab = "ИИ-медиа лаборатория",
+            settings = "Настройки",
+            runLivePreview = "Запустить превью",
+            autoFixError = "Исправить ошибку",
+            close = "Закрыть"
+        )
+
+        private fun japanese() = english("ja").copy(
+            tagline = "自律型AIコーディング & 3Dゲームスタジオ",
+            signInWithGoogle = "Googleでログイン",
+            signOut = "ログアウト",
+            newSession = "新規チャット",
+            sessionsTitle = "スタジオセッション",
+            askAnythingPlaceholder = "質問するか3Dゲームを作成...",
+            assetStudio = "アセットスタジオ",
+            multimodalLab = "AIメディアラボ",
+            settings = "設定",
+            runLivePreview = "ライブプレビュー",
+            autoFixError = "自動修復",
+            close = "閉じる"
+        )
+
+        private fun korean() = english("ko").copy(
+            tagline = "자율 AI 코딩 에이전트 & 3D 게임 스튜디오",
+            signInWithGoogle = "Google로 로그인",
+            signOut = "로그아웃",
+            newSession = "새 채팅",
+            sessionsTitle = "스튜디오 세션",
+            askAnythingPlaceholder = "질문하거나 3D 게임을 만들어보세요...",
+            assetStudio = "에셋 스튜디오",
+            multimodalLab = "AI 미디어 랩",
+            settings = "설정",
+            runLivePreview = "라이브 미리보기",
+            autoFixError = "오류 자동 수정",
+            close = "닫기"
+        )
+
+        private fun chinese() = english("zh").copy(
+            tagline = "自主编程代理与3D游戏工作室",
+            signInWithGoogle = "使用 Google 登录",
+            signOut = "退出登录",
+            newSession = "新对话",
+            sessionsTitle = "工作室会话",
+            askAnythingPlaceholder = "提问或构建 3D PSX 游戏...",
+            assetStudio = "资产工作室",
+            multimodalLab = "AI 媒体实验室",
+            settings = "设置",
+            runLivePreview = "实时预览",
+            autoFixError = "自动修复错误",
+            close = "关闭"
+        )
+    }
+}
