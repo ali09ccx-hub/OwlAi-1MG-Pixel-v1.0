@@ -60,7 +60,12 @@ jobs:
             cp .env.example .env
           fi
           if [ ! -f "app/google-services.json" ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            trimmed=$(printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '[:space:]')
+            if [ "${trimmed#\{}" != "$trimmed" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            else
+              printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
+            fi
           fi
 
       - name: Set up Gradle 9.3.1

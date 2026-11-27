@@ -21,6 +21,7 @@ import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.configureAppCheck
+import com.example.firebase.isGoogleSignInConfigured
 import com.example.localization.StudioPreferences
 import com.example.localization.StudioStrings
 import com.example.localization.UserPreferencesRepository
@@ -63,13 +64,13 @@ fun AppNavigation() {
     }
     val layoutDirection = if (strings.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
-    val firebaseReady = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
+    val googleSignInReady = remember(context) { isGoogleSignInConfigured(context) }
     var currentUser by remember {
-        mutableStateOf(if (firebaseReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null)
+        mutableStateOf(if (googleSignInReady) runCatching { Firebase.auth.currentUser }.getOrNull() else null)
     }
 
-    DisposableEffect(firebaseReady) {
-        if (!firebaseReady) return@DisposableEffect onDispose {}
+    DisposableEffect(googleSignInReady) {
+        if (!googleSignInReady) return@DisposableEffect onDispose {}
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
         }
@@ -77,8 +78,8 @@ fun AppNavigation() {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    LaunchedEffect(firebaseReady) {
-        if (firebaseReady && currentUser == null) {
+    LaunchedEffect(googleSignInReady) {
+        if (googleSignInReady && currentUser == null) {
             val cm = CredentialManager.create(context)
             attemptAutoSignIn(
                 context = context,
@@ -91,25 +92,37 @@ fun AppNavigation() {
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-        val user = currentUser
-        if (user == null) {
-            AuthScreen(
+        if (!googleSignInReady) {
+            StudioScreen(
+                currentUserId = "local_device_user",
                 strings = strings,
-                selectedLanguageCode = prefs.languageCode,
+                isLocalOnlyMode = true,
                 onLanguageSelected = { code ->
                     scope.launch { prefsRepo.setLanguage(code) }
-                },
-                onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+                }
             )
         } else {
-            key(user.uid) {
-                StudioScreen(
-                    currentUserId = user.uid,
+            val user = currentUser
+            if (user == null) {
+                AuthScreen(
                     strings = strings,
+                    selectedLanguageCode = prefs.languageCode,
                     onLanguageSelected = { code ->
                         scope.launch { prefsRepo.setLanguage(code) }
-                    }
+                    },
+                    onAuthSuccess = { currentUser = Firebase.auth.currentUser }
                 )
+            } else {
+                key(user.uid) {
+                    StudioScreen(
+                        currentUserId = user.uid,
+                        strings = strings,
+                        isLocalOnlyMode = false,
+                        onLanguageSelected = { code ->
+                            scope.launch { prefsRepo.setLanguage(code) }
+                        }
+                    )
+                }
             }
         }
     }

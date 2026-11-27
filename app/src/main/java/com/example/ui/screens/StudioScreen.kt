@@ -128,6 +128,7 @@ import kotlinx.coroutines.launch
 fun StudioScreen(
     currentUserId: String,
     strings: StudioStrings,
+    isLocalOnlyMode: Boolean = false,
     onLanguageSelected: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -135,8 +136,8 @@ fun StudioScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val viewModel: StudioViewModel = viewModel(
-        key = currentUserId,
-        factory = StudioViewModel.provideFactory(currentUserId, context)
+        key = "${currentUserId}_$isLocalOnlyMode",
+        factory = StudioViewModel.provideFactory(currentUserId, isLocalOnlyMode, context)
     )
 
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
@@ -293,7 +294,11 @@ fun StudioScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = if (preferences.highThinkingEnabled) "gemini-4-argon • HIGH" else preferences.selectedModel,
+                                        text = when {
+                                            isLocalOnlyMode -> strings.localModeBadge
+                                            preferences.highThinkingEnabled -> "gemini-4-argon • HIGH"
+                                            else -> preferences.selectedModel
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = EmeraldGlow,
                                         maxLines = 1,
@@ -341,6 +346,33 @@ fun StudioScreen(
                         .padding(innerPadding)
                         .imePadding()
                 ) {
+                    // Optional Gemini API Key prompt banner when running standalone without google-services.json
+                    AnimatedVisibility(visible = isLocalOnlyMode && preferences.customGeminiApiKey.isBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(ElectricCyan.copy(alpha = 0.14f))
+                                .border(0.5.dp, ElectricCyan.copy(alpha = 0.45f))
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = strings.apiKeyRequiredNotice,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ElectricCyan,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = { showSettings = true },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(strings.openSettingsAction, color = ElectricCyan)
+                            }
+                        }
+                    }
+
                     // Quota fallback banner
                     AnimatedVisibility(visible = !fallbackModel.isNullOrBlank()) {
                         Row(
@@ -442,6 +474,7 @@ fun StudioScreen(
 
                                 if (currentStream is StreamUiState.Error) {
                                     item(key = "stream_error") {
+                                        val needsApiKey = currentStream.message == "API_KEY_REQUIRED"
                                         Surface(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -457,25 +490,31 @@ fun StudioScreen(
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
                                                 Text(
-                                                    text = currentStream.message,
+                                                    text = if (needsApiKey) strings.apiKeyRequiredNotice else currentStream.message,
                                                     color = CoralCrimson,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     modifier = Modifier.weight(1f)
                                                 )
                                                 Spacer(Modifier.width(10.dp))
                                                 OutlinedButton(
-                                                    onClick = { viewModel.retryLastPrompt(strings.langCode) },
+                                                    onClick = {
+                                                        if (needsApiKey) showSettings = true
+                                                        else viewModel.retryLastPrompt(strings.langCode)
+                                                    },
                                                     modifier = Modifier.testTag("retry_prompt_button"),
                                                     shape = RoundedCornerShape(12.dp)
                                                 ) {
                                                     Icon(
-                                                        imageVector = Icons.Default.Refresh,
+                                                        imageVector = if (needsApiKey) Icons.Default.Settings else Icons.Default.Refresh,
                                                         contentDescription = null,
                                                         tint = CoralCrimson,
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                     Spacer(Modifier.width(4.dp))
-                                                    Text(strings.retryAction, color = CoralCrimson)
+                                                    Text(
+                                                        text = if (needsApiKey) strings.openSettingsAction else strings.retryAction,
+                                                        color = CoralCrimson
+                                                    )
                                                 }
                                             }
                                         }
@@ -766,6 +805,11 @@ fun StudioScreen(
             SettingsDialog(
                 preferences = preferences,
                 strings = strings,
+                isLocalOnlyMode = isLocalOnlyMode,
+                onSaveApiKey = { key ->
+                    viewModel.setCustomGeminiApiKey(key)
+                    scope.launch { snackbarHostState.showSnackbar(strings.apiKeySavedNotice) }
+                },
                 onSelectModel = { viewModel.setSelectedModel(it) },
                 onToggleHighThinking = { viewModel.setHighThinking(it) },
                 onToggleSearchGrounding = { viewModel.setSearchGrounding(it) },

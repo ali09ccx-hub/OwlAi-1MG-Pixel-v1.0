@@ -94,7 +94,15 @@ data class StudioStrings(
     val close: String,
     val savedHtmlNotice: String,
     val saveFailedNotice: String,
-    val retryAction: String
+    val retryAction: String,
+    val missingFirebaseConfigNotice: String,
+    val localModeBadge: String,
+    val geminiApiKeyLabel: String,
+    val geminiApiKeyHint: String,
+    val saveKeyAction: String,
+    val apiKeySavedNotice: String,
+    val apiKeyRequiredNotice: String,
+    val openSettingsAction: String
 ) {
     companion object {
         fun resolve(selectedCode: String): StudioStrings {
@@ -189,7 +197,15 @@ data class StudioStrings(
             close = "Close",
             savedHtmlNotice = "Saved HTML file — ready to open in any browser!",
             saveFailedNotice = "Could not save file",
-            retryAction = "Retry"
+            retryAction = "Retry",
+            missingFirebaseConfigNotice = "Firebase config (google-services.json) is missing in this APK build. Add it to GitHub Secret GOOGLE_SERVICES_JSON and rebuild, or export the APK from AI Studio.",
+            localModeBadge = "Local Mode (No Sign-In)",
+            geminiApiKeyLabel = "Gemini API Key",
+            geminiApiKeyHint = "Optional for Firebase builds; paste a free key from aistudio.google.com/apikey to chat without google-services.json.",
+            saveKeyAction = "Save Key",
+            apiKeySavedNotice = "Gemini API key saved",
+            apiKeyRequiredNotice = "Add your free Gemini API key in Settings to start chatting in this standalone APK.",
+            openSettingsAction = "Add Key"
         )
 
         private fun arabic() = StudioStrings(
@@ -264,7 +280,15 @@ data class StudioStrings(
             close = "إغلاق",
             savedHtmlNotice = "تم حفظ ملف HTML بنجاح — يمكنك فتحه الآن وتشغيله في المتصفح!",
             saveFailedNotice = "تعذّر حفظ الملف",
-            retryAction = "إعادة المحاولة"
+            retryAction = "إعادة المحاولة",
+            missingFirebaseConfigNotice = "ملف إعدادات Firebase (google-services.json) غير مدمج في هذه النسخة. أضف محتواه في GitHub Secrets باسم GOOGLE_SERVICES_JSON وأعد البناء، أو صدّر APK مباشرة من AI Studio.",
+            localModeBadge = "الوضع المحلي (بدون تسجيل دخول)",
+            geminiApiKeyLabel = "مفتاح Gemini API",
+            geminiApiKeyHint = "الصق مفتاحك المجاني من aistudio.google.com/apikey لتشغيل الدردشة في هذه النسخة بدون google-services.json.",
+            saveKeyAction = "حفظ المفتاح",
+            apiKeySavedNotice = "تم حفظ مفتاح Gemini بنجاح",
+            apiKeyRequiredNotice = "أضف مفتاح Gemini API المجاني من الإعدادات لتفعيل الدردشة في هذه النسخة.",
+            openSettingsAction = "إضافة المفتاح"
         )
 
         private fun french() = english("fr").copy(

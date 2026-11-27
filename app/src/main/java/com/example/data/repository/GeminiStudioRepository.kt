@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.graphics.Bitmap
+import android.util.Base64
 import android.util.Log
 import com.example.data.model.AssetType
 import com.example.data.model.FreeFallbackChain
@@ -24,10 +25,20 @@ import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
 
 private const val TAG = "GeminiStudioRepo"
 private const val AI_TIMEOUT_MS = 60_000L
@@ -59,10 +70,18 @@ class GeminiStudioRepository {
         Firebase.ai(backend = GenerativeBackend.googleAI())
     }
 
-    private fun buildSystemInstruction(
+    private val restClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private fun buildSystemPromptText(
         languageCode: String,
         assets: List<StudioAsset>
-    ): Content {
+    ): String {
         val assetContext = if (assets.isEmpty()) {
             "No custom user assets are currently loaded."
         } else {
@@ -99,8 +118,13 @@ class GeminiStudioRepository {
             $assetContext
         """.trimIndent()
 
-        return content { text(prompt) }
+        return prompt
     }
+
+    private fun buildSystemInstruction(
+        languageCode: String,
+        assets: List<StudioAsset>
+    ): Content = content { text(buildSystemPromptText(languageCode, assets)) }
 
     private fun createChatModel(
         modelName: String,
@@ -145,8 +169,28 @@ class GeminiStudioRepository {
         assets: List<StudioAsset>,
         highThinking: Boolean,
         useSearchGrounding: Boolean,
-        useMapsGrounding: Boolean
+        useMapsGrounding: Boolean,
+        localOnlyMode: Boolean = false,
+        customApiKey: String = ""
     ): Flow<AgentStreamEvent> = flow {
+        if (localOnlyMode) {
+            val apiKey = customApiKey.trim()
+            if (apiKey.isBlank()) {
+                throw IllegalStateException("API_KEY_REQUIRED")
+            }
+            streamViaRestApi(
+                apiKey = apiKey,
+                historyMessages = historyMessages,
+                userPrompt = userPrompt,
+                attachedImages = attachedImages,
+                languageCode = languageCode,
+                assets = assets,
+                useSearchGrounding = useSearchGrounding,
+                emitEvent = { emit(it) }
+            )
+            return@flow
+        }
+
         val candidateModels = buildFallbackSequence(
             preferredModel = if (highThinking) "gemini-4-argon" else preferredModel
         )
@@ -265,7 +309,9 @@ class GeminiStudioRepository {
     suspend fun autoFixHtmlError(
         brokenHtml: String,
         errorMessage: String,
-        languageCode: String
+        languageCode: String,
+        localOnlyMode: Boolean = false,
+        customApiKey: String = ""
     ): String {
         val prompt = """
             Fix the JavaScript/HTML runtime error below in this self-contained HTML5/Three.js document.
@@ -276,6 +322,16 @@ class GeminiStudioRepository {
             CODE:
             $brokenHtml
         """.trimIndent()
+
+        if (localOnlyMode) {
+            val apiKey = customApiKey.trim()
+            if (apiKey.isBlank()) throw IllegalStateException("API_KEY_REQUIRED")
+            val text = generateTextViaRestApi(apiKey, prompt)
+            val (_, html, _) = parseAgentResponse(text)
+            if (html.isNotBlank()) return html
+            if (text.contains("<html", ignoreCase = true)) return text
+            throw IllegalStateException("Unable to auto-fix HTML error.")
+        }
 
         val models = listOf("gemini-3.8-flash", "gemini-3.5-flash-lite")
         var lastErr: Exception? = null
@@ -303,8 +359,12 @@ class GeminiStudioRepository {
         inputBitmap: Bitmap?,
         useProQuality: Boolean,
         resolution: ImageSize,
-        aspectRatio: AspectRatio
+        aspectRatio: AspectRatio,
+        localOnlyMode: Boolean = false
     ): MediaGenerationOutcome {
+        if (localOnlyMode) {
+            throw IllegalStateException("Image generation in Lab requires Firebase config (google-services.json). Chat, Coding, Live Preview, Vision & Mic work with your API key in Settings.")
+        }
         val modelId = if (useProQuality) "gemini-3-pro-image" else "gemini-nano-banana-2.1"
         val config = generationConfig {
             responseModalities = listOf(ResponseModality.IMAGE, ResponseModality.TEXT)
@@ -339,8 +399,21 @@ class GeminiStudioRepository {
         prompt: String,
         imageBitmap: Bitmap?,
         videoBytes: ByteArray?,
-        videoMimeType: String
+        videoMimeType: String,
+        localOnlyMode: Boolean = false,
+        customApiKey: String = ""
     ): String {
+        if (localOnlyMode) {
+            val apiKey = customApiKey.trim()
+            if (apiKey.isBlank()) throw IllegalStateException("API_KEY_REQUIRED")
+            return generateTextViaRestApi(
+                apiKey = apiKey,
+                prompt = prompt,
+                images = listOfNotNull(imageBitmap),
+                inlineMedia = videoBytes?.let { it to videoMimeType }
+            )
+        }
+
         val model = aiBackend.generativeModel("gemini-3.8-flash")
         val response = withTimeout(AI_TIMEOUT_MS) {
             model.generateContent(
@@ -355,7 +428,13 @@ class GeminiStudioRepository {
             ?: throw IllegalStateException("Gemini returned an empty analysis.")
     }
 
-    suspend fun generateSpeech(textToSpeak: String): MediaGenerationOutcome {
+    suspend fun generateSpeech(
+        textToSpeak: String,
+        localOnlyMode: Boolean = false
+    ): MediaGenerationOutcome {
+        if (localOnlyMode) {
+            throw IllegalStateException("Neural TTS requires Firebase config (google-services.json). Chat, Coding, Live Preview, Vision & Mic work with your API key in Settings.")
+        }
         val config = generationConfig {
             responseModalities = listOf(ResponseModality.AUDIO)
         }
@@ -376,20 +455,43 @@ class GeminiStudioRepository {
         )
     }
 
-    suspend fun transcribeAudio(wavBytes: ByteArray, languageCode: String): String {
+    suspend fun transcribeAudio(
+        wavBytes: ByteArray,
+        languageCode: String,
+        localOnlyMode: Boolean = false,
+        customApiKey: String = ""
+    ): String {
+        val prompt = "Transcribe the spoken audio accurately in its original language (hint: $languageCode). Return only the transcript text."
+        if (localOnlyMode) {
+            val apiKey = customApiKey.trim()
+            if (apiKey.isBlank()) throw IllegalStateException("API_KEY_REQUIRED")
+            return generateTextViaRestApi(
+                apiKey = apiKey,
+                prompt = prompt,
+                inlineMedia = wavBytes to "audio/wav"
+            ).trim()
+        }
+
         val model = aiBackend.generativeModel("gemini-3.8-flash")
         val response = withTimeout(AI_TIMEOUT_MS) {
             model.generateContent(
                 content {
                     inlineData(wavBytes, "audio/wav")
-                    text("Transcribe the spoken audio accurately in its original language (hint: $languageCode). Return only the transcript text.")
+                    text(prompt)
                 }
             )
         }
         return response.text?.trim().orEmpty()
     }
 
-    suspend fun generateMusic(prompt: String, fullLengthPro: Boolean): MediaGenerationOutcome {
+    suspend fun generateMusic(
+        prompt: String,
+        fullLengthPro: Boolean,
+        localOnlyMode: Boolean = false
+    ): MediaGenerationOutcome {
+        if (localOnlyMode) {
+            throw IllegalStateException("Music generation requires Firebase config (google-services.json). Chat, Coding, Live Preview, Vision & Mic work with your API key in Settings.")
+        }
         val modelId = if (fullLengthPro) "lyria-3-pro-preview" else "lyria-3-clip-preview"
         val config = generationConfig {
             responseModalities = listOf(ResponseModality.AUDIO)
@@ -414,8 +516,12 @@ class GeminiStudioRepository {
     suspend fun animateImageToVideo(
         inputBitmap: Bitmap,
         prompt: String,
-        aspectRatioLabel: String
+        aspectRatioLabel: String,
+        localOnlyMode: Boolean = false
     ): MediaGenerationOutcome {
+        if (localOnlyMode) {
+            throw IllegalStateException("Video animation requires Firebase config (google-services.json). Chat, Coding, Live Preview, Vision & Mic work with your API key in Settings.")
+        }
         val model = aiBackend.generativeModel("gemini-omni-1.2-flash")
         val response = withTimeout(AI_TIMEOUT_MS) {
             model.generateContent(
@@ -437,8 +543,20 @@ class GeminiStudioRepository {
 
     suspend fun runLiveVoiceTurn(
         wavBytes: ByteArray,
-        languageCode: String
+        languageCode: String,
+        localOnlyMode: Boolean = false,
+        customApiKey: String = ""
     ): MediaGenerationOutcome {
+        if (localOnlyMode) {
+            val apiKey = customApiKey.trim()
+            if (apiKey.isBlank()) throw IllegalStateException("API_KEY_REQUIRED")
+            val replyText = generateTextViaRestApi(
+                apiKey = apiKey,
+                prompt = "You are OwlAi 1MG Pixel Live Voice Assistant. Respond conversationally and concisely in locale '$languageCode' to the user's spoken audio.",
+                inlineMedia = wavBytes to "audio/wav"
+            ).trim()
+            return MediaGenerationOutcome(text = replyText)
+        }
         val textModel = aiBackend.generativeModel(
             modelName = "gemini-3.8-flash",
             systemInstruction = content {
@@ -520,6 +638,216 @@ class GeminiStudioRepository {
             }
         }
         return result
+    }
+
+    private suspend fun streamViaRestApi(
+        apiKey: String,
+        historyMessages: List<StudioMessage>,
+        userPrompt: String,
+        attachedImages: List<Bitmap>,
+        languageCode: String,
+        assets: List<StudioAsset>,
+        useSearchGrounding: Boolean,
+        emitEvent: suspend (AgentStreamEvent) -> Unit
+    ) {
+        val restModels = listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")
+        val systemText = buildSystemPromptText(languageCode, assets)
+        val historyTurns = buildAlternatingRestHistory(historyMessages, userPrompt)
+
+        var lastError: Exception? = null
+        var previousFailedWithQuota = false
+
+        for ((idx, modelId) in restModels.withIndex()) {
+            if (idx > 0 && previousFailedWithQuota) {
+                emitEvent(AgentStreamEvent.ModelSwitched(modelId))
+            }
+            previousFailedWithQuota = false
+            val toolOptions = if (useSearchGrounding) listOf(true, false) else listOf(false)
+
+            for (withSearch in toolOptions) {
+                try {
+                    val payload = JSONObject().apply {
+                        put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemText))))
+                        val contentsArray = JSONArray()
+                        for (turn in historyTurns) {
+                            contentsArray.put(turn)
+                        }
+                        val userParts = JSONArray()
+                        attachedImages.forEach { bmp ->
+                            userParts.put(bitmapToInlineDataJson(bmp))
+                        }
+                        userParts.put(JSONObject().put("text", userPrompt))
+                        contentsArray.put(JSONObject().put("role", "user").put("parts", userParts))
+                        put("contents", contentsArray)
+                        if (withSearch) {
+                            put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
+                        }
+                    }
+
+                    val (rawText, groundingSources) = executeRestGenerateContent(apiKey, modelId, payload)
+                    val (plan, html, cleanBody) = parseAgentResponse(rawText)
+                    emitEvent(
+                        AgentStreamEvent.Completed(
+                            fullText = cleanBody,
+                            thinkingPlan = plan,
+                            htmlArtifact = html,
+                            groundingSources = groundingSources,
+                            modelUsed = modelId
+                        )
+                    )
+                    return
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    val msg = (e.localizedMessage ?: e.toString()).lowercase()
+                    if (isQuotaOrServiceError(e, msg)) {
+                        previousFailedWithQuota = true
+                        break
+                    }
+                    if (withSearch) continue
+                    if (isModelUnavailableOrBillingError(msg)) break
+                    throw e
+                }
+            }
+        }
+        throw lastError ?: IllegalStateException("Failed to reach Gemini REST API.")
+    }
+
+    private suspend fun generateTextViaRestApi(
+        apiKey: String,
+        prompt: String,
+        images: List<Bitmap> = emptyList(),
+        inlineMedia: Pair<ByteArray, String>? = null
+    ): String {
+        val restModels = listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")
+        var lastError: Exception? = null
+        for (modelId in restModels) {
+            try {
+                val parts = JSONArray()
+                images.forEach { parts.put(bitmapToInlineDataJson(it)) }
+                if (inlineMedia != null) {
+                    val b64 = Base64.encodeToString(inlineMedia.first, Base64.NO_WRAP)
+                    parts.put(
+                        JSONObject().put(
+                            "inline_data",
+                            JSONObject().put("mime_type", inlineMedia.second).put("data", b64)
+                        )
+                    )
+                }
+                parts.put(JSONObject().put("text", prompt))
+                val payload = JSONObject().put(
+                    "contents",
+                    JSONArray().put(JSONObject().put("role", "user").put("parts", parts))
+                )
+                return executeRestGenerateContent(apiKey, modelId, payload).first
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IllegalStateException("Gemini REST API failed.")
+    }
+
+    private suspend fun executeRestGenerateContent(
+        apiKey: String,
+        modelId: String,
+        payload: JSONObject
+    ): Pair<String, List<String>> = withContext(Dispatchers.IO) {
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent"
+        val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder()
+            .url(url)
+            .addHeader("x-goog-api-key", apiKey)
+            .post(body)
+            .build()
+
+        restClient.newCall(request).execute().use { response ->
+            val rawJson = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val errMsg = runCatching {
+                    JSONObject(rawJson).optJSONObject("error")?.optString("message")
+                }.getOrNull().orEmpty().ifBlank { "HTTP ${response.code}" }
+                throw IllegalStateException("HTTP ${response.code}: $errMsg")
+            }
+            val root = JSONObject(rawJson)
+            val candidate = root.optJSONArray("candidates")?.optJSONObject(0)
+                ?: throw IllegalStateException("Model returned no candidates.")
+            val parts = candidate.optJSONObject("content")?.optJSONArray("parts")
+            val text = buildString {
+                if (parts != null) {
+                    for (i in 0 until parts.length()) {
+                        val partText = parts.optJSONObject(i)?.optString("text").orEmpty()
+                        if (partText.isNotEmpty()) append(partText)
+                    }
+                }
+            }
+            if (text.isBlank()) throw IllegalStateException("Model returned an empty response.")
+
+            val groundingList = mutableListOf<String>()
+            val chunks = candidate.optJSONObject("groundingMetadata")?.optJSONArray("groundingChunks")
+            if (chunks != null) {
+                for (i in 0 until chunks.length()) {
+                    val web = chunks.optJSONObject(i)?.optJSONObject("web")
+                    val uri = web?.optString("uri").orEmpty()
+                    val title = web?.optString("title").orEmpty()
+                    if (uri.isNotBlank()) {
+                        groundingList.add(if (title.isNotBlank()) "$title — $uri" else uri)
+                    }
+                }
+            }
+            text to groundingList.distinct()
+        }
+    }
+
+    private fun bitmapToInlineDataJson(bitmap: Bitmap): JSONObject {
+        val stream = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 88, stream)
+        val b64 = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+        return JSONObject().put(
+            "inline_data",
+            JSONObject().put("mime_type", "image/jpeg").put("data", b64)
+        )
+    }
+
+    private fun buildAlternatingRestHistory(
+        historyMessages: List<StudioMessage>,
+        currentUserPrompt: String
+    ): List<JSONObject> {
+        val raw = historyMessages
+            .filter { it.content.isNotBlank() || it.htmlArtifact.isNotBlank() }
+            .takeLast(14)
+            .toMutableList()
+        while (raw.isNotEmpty() && raw.last().role != "model" && raw.last().content.trim() == currentUserPrompt.trim()) {
+            raw.removeAt(raw.lastIndex)
+        }
+        val alternating = mutableListOf<StudioMessage>()
+        for (msg in raw) {
+            val normalizedRole = if (msg.role == "model") "model" else "user"
+            if (alternating.isEmpty() && normalizedRole != "user") continue
+            if (alternating.isNotEmpty() && alternating.last().role == normalizedRole) {
+                alternating[alternating.lastIndex] = msg.copy(role = normalizedRole)
+            } else {
+                alternating.add(msg.copy(role = normalizedRole))
+            }
+        }
+        while (alternating.isNotEmpty() && alternating.last().role == "user") {
+            alternating.removeAt(alternating.lastIndex)
+        }
+        return alternating.map { msg ->
+            val combined = buildString {
+                append(msg.content)
+                if (msg.htmlArtifact.isNotBlank()) {
+                    append("\n```html\n")
+                    append(msg.htmlArtifact.take(12000))
+                    append("\n```")
+                }
+            }
+            JSONObject()
+                .put("role", msg.role)
+                .put("parts", JSONArray().put(JSONObject().put("text", combined)))
+        }
     }
 
     private fun isModelUnavailableOrBillingError(lowerMessage: String): Boolean {

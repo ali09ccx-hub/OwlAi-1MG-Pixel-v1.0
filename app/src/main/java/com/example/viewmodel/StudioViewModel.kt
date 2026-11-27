@@ -69,6 +69,7 @@ data class SandboxState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class StudioViewModel(
     private val currentUserId: String,
+    private val localOnlyMode: Boolean,
     private val sessionRepository: SessionSyncRepository,
     private val geminiRepository: GeminiStudioRepository,
     private val prefsRepository: UserPreferencesRepository
@@ -218,6 +219,10 @@ class StudioViewModel(
         viewModelScope.launch { prefsRepository.setMapsGrounding(enabled) }
     }
 
+    fun setCustomGeminiApiKey(apiKey: String) {
+        viewModelScope.launch { prefsRepository.setCustomGeminiApiKey(apiKey) }
+    }
+
     fun attachBitmapForPrompt(context: Context, uri: Uri) {
         viewModelScope.launch {
             val bitmap = withContext(Dispatchers.IO) {
@@ -264,6 +269,11 @@ class StudioViewModel(
         val trimmed = prompt.trim()
         if (trimmed.isBlank() && _pendingImages.value.isEmpty()) return
         val prefs = preferences.value
+        if (localOnlyMode && prefs.customGeminiApiKey.isBlank()) {
+            lastFailedPrompt = trimmed
+            _streamState.value = StreamUiState.Error("API_KEY_REQUIRED")
+            return
+        }
         val imagesToSend = _pendingImages.value
         _pendingImages.value = emptyList()
         _fallbackNoticeModel.value = null
@@ -324,7 +334,9 @@ class StudioViewModel(
                     assets = _assets.value,
                     highThinking = prefs.highThinkingEnabled,
                     useSearchGrounding = prefs.searchGroundingEnabled,
-                    useMapsGrounding = prefs.mapsGroundingEnabled
+                    useMapsGrounding = prefs.mapsGroundingEnabled,
+                    localOnlyMode = localOnlyMode,
+                    customApiKey = prefs.customGeminiApiKey
                 ).collect { event ->
                     when (event) {
                         is AgentStreamEvent.ModelSwitched -> {
@@ -410,7 +422,9 @@ class StudioViewModel(
                 val fixedRaw = geminiRepository.autoFixHtmlError(
                     brokenHtml = current.rawHtml,
                     errorMessage = errorText,
-                    languageCode = effectiveLanguageCode
+                    languageCode = effectiveLanguageCode,
+                    localOnlyMode = localOnlyMode,
+                    customApiKey = preferences.value.customGeminiApiKey
                 )
                 val injected = AssetBridge.injectAssetsAndErrorBridge(fixedRaw, _assets.value, includeErrorBridge = true)
                 _sandboxState.value = SandboxState(
@@ -451,7 +465,12 @@ class StudioViewModel(
             viewModelScope.launch {
                 try {
                     val wav = withContext(Dispatchers.IO) { audioRecorder.stopAndGetWavBytes() }
-                    val transcript = geminiRepository.transcribeAudio(wav, languageCode)
+                    val transcript = geminiRepository.transcribeAudio(
+                        wavBytes = wav,
+                        languageCode = languageCode,
+                        localOnlyMode = localOnlyMode,
+                        customApiKey = preferences.value.customGeminiApiKey
+                    )
                     if (transcript.isNotBlank()) {
                         _transcribedDraft.value = transcript
                     }
@@ -481,9 +500,16 @@ class StudioViewModel(
             viewModelScope.launch {
                 try {
                     val wav = withContext(Dispatchers.IO) { audioRecorder.stopAndGetWavBytes() }
-                    val outcome = geminiRepository.runLiveVoiceTurn(wav, languageCode)
+                    val outcome = geminiRepository.runLiveVoiceTurn(
+                        wavBytes = wav,
+                        languageCode = languageCode,
+                        localOnlyMode = localOnlyMode,
+                        customApiKey = preferences.value.customGeminiApiKey
+                    )
                     if (outcome.audioBytes != null) {
                         audioPlayback.playDataUriOrBytes(cacheDir, outcome.audioBytes, null) {}
+                    } else if (outcome.text.isNotBlank()) {
+                        _ttsState.value = LabUiState.Success(outcome.text)
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -505,7 +531,7 @@ class StudioViewModel(
         viewModelScope.launch {
             _ttsState.value = LabUiState.Loading
             try {
-                val outcome = geminiRepository.generateSpeech(text.take(1500))
+                val outcome = geminiRepository.generateSpeech(text.take(1500), localOnlyMode = localOnlyMode)
                 if (outcome.audioBytes != null) {
                     audioPlayback.playDataUriOrBytes(cacheDir, outcome.audioBytes, null) {
                         _ttsState.value = LabUiState.Idle
@@ -547,7 +573,8 @@ class StudioViewModel(
                     inputBitmap = editBitmap,
                     useProQuality = useProQuality,
                     resolution = resolution,
-                    aspectRatio = aspectRatio
+                    aspectRatio = aspectRatio,
+                    localOnlyMode = localOnlyMode
                 )
                 if (outcome.bitmap != null) {
                     _imageLabState.value = LabUiState.Success(outcome)
@@ -572,7 +599,7 @@ class StudioViewModel(
         viewModelScope.launch {
             _videoLabState.value = LabUiState.Loading
             try {
-                val outcome = geminiRepository.animateImageToVideo(bitmap, prompt, aspectRatio)
+                val outcome = geminiRepository.animateImageToVideo(bitmap, prompt, aspectRatio, localOnlyMode = localOnlyMode)
                 _videoLabState.value = LabUiState.Success(outcome)
             } catch (e: CancellationException) {
                 throw e
@@ -582,11 +609,11 @@ class StudioViewModel(
         }
     }
 
-    fun generateMusic(prompt: String, fullTrackPro: Boolean) {
+    fun generateMusic(prompt: String, fullLengthPro: Boolean) {
         viewModelScope.launch {
             _musicLabState.value = LabUiState.Loading
             try {
-                val outcome = geminiRepository.generateMusic(prompt, fullTrackPro)
+                val outcome = geminiRepository.generateMusic(prompt, fullLengthPro, localOnlyMode = localOnlyMode)
                 if (outcome.audioBytes != null || outcome.text.isNotBlank()) {
                     _musicLabState.value = LabUiState.Success(outcome)
                 } else {
@@ -615,7 +642,14 @@ class StudioViewModel(
         viewModelScope.launch {
             _visionLabState.value = LabUiState.Loading
             try {
-                val analysis = geminiRepository.analyzeMedia(prompt, bitmap, videoBytes, videoMimeType)
+                val analysis = geminiRepository.analyzeMedia(
+                    prompt = prompt,
+                    imageBitmap = bitmap,
+                    videoBytes = videoBytes,
+                    videoMimeType = videoMimeType,
+                    localOnlyMode = localOnlyMode,
+                    customApiKey = preferences.value.customGeminiApiKey
+                )
                 _visionLabState.value = LabUiState.Success(analysis)
             } catch (e: CancellationException) {
                 throw e
@@ -634,13 +668,15 @@ class StudioViewModel(
     companion object {
         fun provideFactory(
             currentUserId: String,
+            localOnlyMode: Boolean,
             context: Context
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val appContext = context.applicationContext
                 StudioViewModel(
                     currentUserId = currentUserId,
-                    sessionRepository = SessionSyncRepository(appContext),
+                    localOnlyMode = localOnlyMode,
+                    sessionRepository = SessionSyncRepository(appContext, localOnlyMode = localOnlyMode),
                     geminiRepository = GeminiStudioRepository(),
                     prefsRepository = UserPreferencesRepository(appContext)
                 )

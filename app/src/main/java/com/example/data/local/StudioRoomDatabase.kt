@@ -43,6 +43,9 @@ interface StudioCacheDao {
     @Query("SELECT * FROM cached_sessions WHERE userId = :userId ORDER BY updatedAtMillis DESC")
     fun observeSessions(userId: String): Flow<List<CachedSessionEntity>>
 
+    @Query("SELECT * FROM cached_sessions WHERE id = :sessionId LIMIT 1")
+    suspend fun getSessionById(sessionId: String): CachedSessionEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSessions(sessions: List<CachedSessionEntity>)
 

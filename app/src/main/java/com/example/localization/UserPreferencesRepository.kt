@@ -15,7 +15,8 @@ data class StudioPreferences(
     val selectedModel: String = "gemini-3.8-flash",
     val highThinkingEnabled: Boolean = false,
     val searchGroundingEnabled: Boolean = false,
-    val mapsGroundingEnabled: Boolean = false
+    val mapsGroundingEnabled: Boolean = false,
+    val customGeminiApiKey: String = ""
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -25,6 +26,7 @@ class UserPreferencesRepository(private val context: Context) {
         val HIGH_THINKING = booleanPreferencesKey("high_thinking")
         val SEARCH_GROUNDING = booleanPreferencesKey("search_grounding")
         val MAPS_GROUNDING = booleanPreferencesKey("maps_grounding")
+        val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
     }
 
     private val supportedModels = setOf(
@@ -41,7 +43,8 @@ class UserPreferencesRepository(private val context: Context) {
             selectedModel = normalizedModel,
             highThinkingEnabled = prefs[Keys.HIGH_THINKING] ?: false,
             searchGroundingEnabled = prefs[Keys.SEARCH_GROUNDING] ?: false,
-            mapsGroundingEnabled = prefs[Keys.MAPS_GROUNDING] ?: false
+            mapsGroundingEnabled = prefs[Keys.MAPS_GROUNDING] ?: false,
+            customGeminiApiKey = prefs[Keys.CUSTOM_GEMINI_API_KEY].orEmpty()
         )
     }
 
@@ -63,5 +66,9 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setMapsGrounding(enabled: Boolean) {
         context.studioDataStore.edit { it[Keys.MAPS_GROUNDING] = enabled }
+    }
+
+    suspend fun setCustomGeminiApiKey(apiKey: String) {
+        context.studioDataStore.edit { it[Keys.CUSTOM_GEMINI_API_KEY] = apiKey.trim() }
     }
 }

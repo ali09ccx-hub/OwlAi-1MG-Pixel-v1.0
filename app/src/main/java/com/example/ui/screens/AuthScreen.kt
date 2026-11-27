@@ -148,11 +148,11 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FeaturePill(icon = Icons.Default.AutoAwesome, label = "AI Chat & Ideas")
-                    FeaturePill(icon = Icons.Default.Code, label = "Code & Sandbox")
+                    FeaturePill(icon = Icons.Default.AutoAwesome, label = "AI Chat")
+                    FeaturePill(icon = Icons.Default.Code, label = "Code & 3D")
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -194,7 +194,8 @@ fun AuthScreen(
                             scope = scope,
                             onAuthCancelled = {
                                 isLoading = false
-                            }
+                            },
+                            missingConfigMessage = strings.missingFirebaseConfigNotice
                         )
                     },
                     enabled = !isLoading,
@@ -248,7 +249,9 @@ private fun FeaturePill(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

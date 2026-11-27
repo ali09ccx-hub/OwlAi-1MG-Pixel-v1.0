@@ -21,15 +21,22 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.data.model.SelectableGeminiModels
@@ -48,6 +55,8 @@ import com.example.ui.theme.SlateCarbon
 fun SettingsDialog(
     preferences: StudioPreferences,
     strings: StudioStrings,
+    isLocalOnlyMode: Boolean = false,
+    onSaveApiKey: (String) -> Unit = {},
     onSelectModel: (String) -> Unit,
     onToggleHighThinking: (Boolean) -> Unit,
     onToggleSearchGrounding: (Boolean) -> Unit,
@@ -56,6 +65,9 @@ fun SettingsDialog(
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var apiKeyDraft by remember(preferences.customGeminiApiKey) {
+        mutableStateOf(preferences.customGeminiApiKey)
+    }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier
@@ -82,6 +94,54 @@ fun SettingsDialog(
                     TextButton(onClick = onDismiss) {
                         Text(strings.close)
                     }
+                }
+
+                if (isLocalOnlyMode) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = strings.geminiApiKeyLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ElectricCyan
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = strings.geminiApiKeyHint,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = apiKeyDraft,
+                        onValueChange = { apiKeyDraft = it },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        placeholder = { Text("AIza...") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("gemini_api_key_input"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = EmeraldGlow,
+                            unfocusedBorderColor = GlassBorder
+                        )
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = { onSaveApiKey(apiKeyDraft) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .testTag("save_api_key_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldGlow,
+                            contentColor = ObsidianBg
+                        )
+                    ) {
+                        Text(strings.saveKeyAction, style = MaterialTheme.typography.labelLarge)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(color = GlassBorder)
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -168,22 +228,24 @@ fun SettingsDialog(
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = onSignOut,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("sign_out_button"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CoralCrimson.copy(alpha = 0.18f),
-                        contentColor = CoralCrimson
-                    ),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(strings.signOut)
+                if (!isLocalOnlyMode) {
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = onSignOut,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("sign_out_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CoralCrimson.copy(alpha = 0.18f),
+                            contentColor = CoralCrimson
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.signOut)
+                    }
                 }
             }
         }
